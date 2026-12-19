@@ -46,6 +46,8 @@ const DEFAULT_SETTINGS = {
   fontSizeLevel: "3", // popup 文字大小，"1"（最小）~"5"（最大），"3" 是預設中等大小
   autoReloadOnError: true,
   playerStallSeconds: 45,
+  lowQualityMode: true, // 省資源：管理分頁強制最低畫質（160p），掉寶/點數不受影響
+  memoryRefreshHours: 6, // 省資源：管理分頁連續開超過幾小時就重新整理一次，釋放 Twitch 網頁累積的記憶體；0 = 關閉
   reloadButtonTexts: [
     "Reload Player",
     "Try Again",
@@ -71,6 +73,13 @@ const DEFAULT_STATE = {
 };
 
 const CLAIM_HISTORY_LIMIT = 200;
+
+// v1.2.0：領取紀錄（最多 200 筆）改存在獨立的 storage key。以前它跟狀態放在一起，
+// 每分鐘的例行檢查都會把整包（數十 KB）重寫一次到磁碟，長時間掛著寫入量很可觀。
+const CLAIM_HISTORY_KEY = "claimHistory";
+
+// 管理分頁「這一次頁面載入」的時間（給定時重新整理釋放記憶體用），存在 storage.session。
+const MANAGED_LOAD_KEY = "managedTabLoadedAt";
 
 // 播放器在某個頻道重試多次仍失敗時，這個頻道要暫時跳過多久才再給它機會。
 const FAILED_CHANNEL_COOLDOWN_MS = 30 * 60 * 1000;
@@ -149,8 +158,11 @@ function saveSettings(partial) {
 
 function getState() {
   return new Promise((resolve) => {
-    chrome.storage.local.get("state", (data) => {
-      resolve({ ...DEFAULT_STATE, ...(data.state || {}) });
+    chrome.storage.local.get(["state", CLAIM_HISTORY_KEY], (data) => {
+      const state = { ...DEFAULT_STATE, ...(data.state || {}) };
+      // 相容舊版：舊版把 claimHistory 放在 state 裡，獨立 key 還沒有資料時沿用舊的
+      if (Array.isArray(data[CLAIM_HISTORY_KEY])) state.claimHistory = data[CLAIM_HISTORY_KEY];
+      resolve(state);
     });
   });
 }
@@ -162,7 +174,14 @@ async function updateState(partial, logMessage) {
     const entry = `${new Date().toLocaleTimeString()} - ${logMessage}`;
     next.log = [entry, ...current.log].slice(0, 30);
   }
-  await new Promise((resolve) => chrome.storage.local.set({ state: next }, resolve));
+  const { claimHistory, ...stateToStore } = next;
+  const toWrite = { state: stateToStore };
+  // 只有領取紀錄真的有變動時才寫那一包（或第一次從舊格式搬過來時）
+  if ((partial && partial.claimHistory) || (current.claimHistory && current.claimHistory.length && !("__historyMigrated" in current))) {
+    toWrite[CLAIM_HISTORY_KEY] = claimHistory || [];
+    stateToStore.__historyMigrated = true;
+  }
+  await new Promise((resolve) => chrome.storage.local.set(toWrite, resolve));
   if (next.status) {
     updateBadge(next.status);
   }
@@ -523,6 +542,20 @@ async function runInventoryClaimCheck() {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "isManagedTab") {
+    // content-keep-active-gate.js 問「我是不是管理分頁」：只有管理分頁才偽裝前景、強制續播、
+    // 強制低畫質、跑定時掃描；使用者自己另外開的 Twitch 分頁維持瀏覽器原本的行為。
+    (async () => {
+      const settings = await getSettings();
+      const tabId = sender && sender.tab ? sender.tab.id : null;
+      const managed = !!settings.enabled && tabId !== null && tabId === settings.managedTabId;
+      if (managed && typeof msg.pageLoadedAt === "number") {
+        await rememberManagedPageLoad(tabId, msg.pageLoadedAt);
+      }
+      sendResponse({ managed });
+    })();
+    return true;
+  }
   if (msg && msg.type === "dropClaimed") {
     (async () => {
       const isChannelPoints = msg.source === "channel-points";
@@ -625,6 +658,49 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 });
 
+// ---- 省資源：定時重新整理管理分頁，釋放 Twitch 網頁長時間累積的記憶體 ----
+// Twitch 是單頁應用程式，聊天室、播放器、各種訂閱連線開著好幾個小時之後，記憶體會一路往上長
+// （這是 Twitch 網頁本身的狀況，不是擴充功能造成的）。定時重新整理一次就能把它歸零。
+// 重新整理是在分頁內進行，不會搶視窗焦點、不會讓工具列閃爍；使用者正在看這個分頁時則先不動。
+async function rememberManagedPageLoad(tabId, pageLoadedAt) {
+  try {
+    const data = await chrome.storage.session.get(MANAGED_LOAD_KEY);
+    const info = data[MANAGED_LOAD_KEY];
+    const at = Math.round(pageLoadedAt);
+    if (!info || info.tabId !== tabId || Math.abs(info.at - at) > 1000) {
+      await chrome.storage.session.set({ [MANAGED_LOAD_KEY]: { tabId, at } });
+    }
+  } catch (e) {
+    // storage.session 不可用時就不做定時重整
+  }
+}
+
+async function maybeRefreshForMemory(tab, settings) {
+  const hours = Number(settings.memoryRefreshHours);
+  if (!tab || !hours || hours <= 0) return false;
+  try {
+    const data = await chrome.storage.session.get(MANAGED_LOAD_KEY);
+    const info = data[MANAGED_LOAD_KEY];
+    if (!info || info.tabId !== tab.id) return false;
+    if (Date.now() - info.at < hours * 60 * 60 * 1000) return false;
+    // 使用者正在看這個分頁（作用中分頁 + 視窗有焦點）就先不打斷，下次檢查再說
+    if (tab.active) {
+      try {
+        const win = await chrome.windows.get(tab.windowId);
+        if (win && win.focused) return false;
+      } catch (e) {
+        // 取不到視窗資訊就當作沒在看
+      }
+    }
+    await chrome.storage.session.set({ [MANAGED_LOAD_KEY]: { tabId: tab.id, at: Date.now() } });
+    await chrome.tabs.reload(tab.id);
+    await updateState({}, t("msgMemoryRefresh", [String(hours)]));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // ---- 主檢查流程 ----
 async function runCheck() {
   if (isChecking) return;
@@ -662,6 +738,7 @@ async function runCheck() {
         await notify(t("notifySwitchTitle"), message);
       } else {
         await updateState({ status: "target-live", currentChannel: settings.targetChannel, lastError: null });
+        await maybeRefreshForMemory(tab, settings);
       }
       return;
     }
@@ -701,6 +778,7 @@ async function runCheck() {
 
         if (!dueForRecheck) {
           await updateState({ status: "fallback-live", currentChannel: nowChannel, lastError: null });
+          await maybeRefreshForMemory(tab, settings);
           return;
         }
 

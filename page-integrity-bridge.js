@@ -38,7 +38,10 @@
           .catch(() => {});
       }
 
-      if (url && url.indexOf("https://gql.twitch.tv/gql") === 0) {
+      // v1.2.0：只有請求內容裡有 ChannelPointsContext 時才複製並解析回應。以前 Twitch 頁面的
+      // 每一個 GQL 回應（一分鐘可能上百個）都會被多 clone + JSON.parse 一次，長時間累積很浪費。
+      const reqBody = args[1] && typeof args[1].body === "string" ? args[1].body : "";
+      if (url && url.indexOf("https://gql.twitch.tv/gql") === 0 && reqBody.indexOf("ChannelPointsContext") !== -1) {
         promise
           .then((resp) =>
             resp

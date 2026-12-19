@@ -21,3 +21,49 @@
     }
   }
 })();
+
+// v1.2.0 省資源模式：管理分頁強制用最低畫質（160p）播放。
+// 掉寶／觀看時數／頻道點數跟畫質無關，但 1080p60 長時間解碼會一直吃 CPU / GPU、讓電腦發燙。
+// Twitch 播放器初始化時會讀 localStorage 的 "video-quality"。因為 localStorage 是整個 twitch.tv
+// 共用的，這裡設好之後等播放器起來（約 20 秒）就把使用者原本的畫質設定還回去，
+// 避免影響使用者自己在其他分頁看台時的畫質。
+(function () {
+  const QUALITY_KEY = "video-quality";
+  const LOW_QUALITY = JSON.stringify({ default: "160p30" });
+  const ORIG_KEY = "__atsOrigVideoQuality";
+  const RESTORE_AFTER_MS = 20 * 1000;
+
+  let managed = false;
+  try {
+    managed = sessionStorage.getItem("__atsKeepPlaying") === "1";
+  } catch (e) {
+    return;
+  }
+  if (!managed) return;
+
+  chrome.storage.local.get("settings", (data) => {
+    const settings = (data && data.settings) || {};
+    if (settings.lowQualityMode === false) return;
+    try {
+      const current = localStorage.getItem(QUALITY_KEY);
+      if (current !== LOW_QUALITY) {
+        sessionStorage.setItem(ORIG_KEY, current === null ? "" : current);
+      }
+      localStorage.setItem(QUALITY_KEY, LOW_QUALITY);
+      setTimeout(() => {
+        try {
+          // 期間使用者若在別的分頁自己改了畫質，就不要蓋掉
+          if (localStorage.getItem(QUALITY_KEY) !== LOW_QUALITY) return;
+          const orig = sessionStorage.getItem(ORIG_KEY);
+          if (orig === null) return;
+          if (orig === "") localStorage.removeItem(QUALITY_KEY);
+          else localStorage.setItem(QUALITY_KEY, orig);
+        } catch (e) {
+          // 忽略
+        }
+      }, RESTORE_AFTER_MS);
+    } catch (e) {
+      // 讀寫不到 localStorage，忽略即可
+    }
+  });
+})();

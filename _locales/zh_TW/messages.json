@@ -227,5 +227,13 @@
   "errChannelPointsClaimFailed": {
     "message": "領取頻道點數失敗：$ERROR$",
     "placeholders": { "error": { "content": "$1" } }
+  },
+  "lowQualityModeLabel": { "message": "省資源：強制最低畫質（160p）" },
+  "lowQualityModeHint": { "message": "只影響工具的管理分頁；掉寶與頻道點數不受畫質影響" },
+  "memoryRefreshHoursLabel": { "message": "省資源：定時重新整理（小時）" },
+  "memoryRefreshHoursHint": { "message": "管理分頁連續開超過這麼久就重新整理一次，釋放累積的記憶體；0 = 關閉" },
+  "msgMemoryRefresh": {
+    "message": "管理分頁已連續開啟超過 $HOURS$ 小時，重新整理一次以釋放記憶體",
+    "placeholders": { "hours": { "content": "$1" } }
   }
 }

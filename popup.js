@@ -38,7 +38,14 @@ function getSettings() {
 }
 
 function getState() {
-  return new Promise((resolve) => chrome.storage.local.get("state", (d) => resolve(d.state || {})));
+  // v1.2.0 起領取紀錄存在獨立的 "claimHistory" key（舊版在 state 裡，沒有獨立 key 時沿用）
+  return new Promise((resolve) =>
+    chrome.storage.local.get(["state", "claimHistory"], (d) => {
+      const state = d.state || {};
+      if (Array.isArray(d.claimHistory)) state.claimHistory = d.claimHistory;
+      resolve(state);
+    })
+  );
 }
 
 async function renderState() {
@@ -118,6 +125,9 @@ async function renderSettings() {
   document.getElementById("notificationsEnabled").checked = settings.notificationsEnabled !== false;
   document.getElementById("autoReloadOnError").checked = settings.autoReloadOnError !== false;
   document.getElementById("playerStallSeconds").value = settings.playerStallSeconds || 45;
+  document.getElementById("lowQualityMode").checked = settings.lowQualityMode !== false;
+  document.getElementById("memoryRefreshHours").value =
+    typeof settings.memoryRefreshHours === "number" ? settings.memoryRefreshHours : 6;
   document.getElementById("reloadButtonTexts").value = (
     settings.reloadButtonTexts || [
       "Reload Player",
@@ -165,6 +175,11 @@ async function saveSettings() {
     notificationsEnabled: document.getElementById("notificationsEnabled").checked,
     autoReloadOnError: document.getElementById("autoReloadOnError").checked,
     playerStallSeconds: Math.max(parseInt(document.getElementById("playerStallSeconds").value, 10) || 45, 10),
+    lowQualityMode: document.getElementById("lowQualityMode").checked,
+    memoryRefreshHours: (() => {
+      const v = parseInt(document.getElementById("memoryRefreshHours").value, 10);
+      return Number.isFinite(v) && v >= 0 ? v : 6;
+    })(),
     reloadButtonTexts: document
       .getElementById("reloadButtonTexts")
       .value.split(",")

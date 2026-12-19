@@ -13,18 +13,20 @@
 // 跑在另一個隔離環境（isolated world），仍然讀得到「真實」的 document.hidden，所以播放器
 // 監看邏輯要判斷「使用者到底有沒有在看」時不會被這個覆寫誤導。
 //
-// 開關：由 content-keep-active-gate.js 依「工具是否啟用」寫進 localStorage 的旗標控制。
-//   旗標 === "0" → 停用覆寫（回報真實可見性）；其餘（含未設定）→ 啟用覆寫。
+// 開關：由 content-keep-active-gate.js 寫進 sessionStorage（每個分頁各一份）的旗標控制。
+//   只有「工具啟用中 + 這個分頁是工具的管理分頁」時旗標才是 "1"，此時才啟用覆寫；
+//   其餘（"0" 或未設定）一律回報真實可見性——使用者自己開的其他 Twitch 分頁在背景就正常暫停，
+//   不會每個分頁都在背景持續解碼影片吃 CPU / GPU（v1.2.0 修正）。
 //   getter 每次即時讀旗標，所以在設定裡停用工具後幾秒內就會恢復原本行為，不需要重新整理。
 (function () {
   const FLAG_KEY = "__atsKeepPlaying";
 
   function keepActiveOn() {
     try {
-      return localStorage.getItem(FLAG_KEY) !== "0";
+      return sessionStorage.getItem(FLAG_KEY) === "1";
     } catch (e) {
-      // 某些情況下（例如沙箱 iframe）讀不到 localStorage，預設啟用
-      return true;
+      // 某些情況下（例如沙箱 iframe）讀不到 sessionStorage，預設不覆寫
+      return false;
     }
   }
 
@@ -56,9 +58,12 @@
   if ("webkitVisibilityState" in document) override("webkitVisibilityState", "visible", Document.prototype);
 
   // 主動派發一次 visibilitychange，讓頁面上「還在等分頁變可見才恢復播放」的邏輯立刻動作。
-  try {
-    document.dispatchEvent(new Event("visibilitychange"));
-  } catch (e) {
-    // 忽略
+  // （只有覆寫生效時才需要；不是管理分頁就維持瀏覽器原本的行為）
+  if (keepActiveOn()) {
+    try {
+      document.dispatchEvent(new Event("visibilitychange"));
+    } catch (e) {
+      // 忽略
+    }
   }
 })();

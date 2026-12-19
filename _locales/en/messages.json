@@ -227,5 +227,13 @@
   "errChannelPointsClaimFailed": {
     "message": "Failed to claim Channel Points: $ERROR$",
     "placeholders": { "error": { "content": "$1" } }
+  },
+  "lowQualityModeLabel": { "message": "Save resources: force lowest quality (160p)" },
+  "lowQualityModeHint": { "message": "Only affects the tool's managed tab; drops and Channel Points do not depend on video quality" },
+  "memoryRefreshHoursLabel": { "message": "Save resources: periodic refresh (hours)" },
+  "memoryRefreshHoursHint": { "message": "Reload the managed tab after it has been open this long to free up accumulated memory; 0 = off" },
+  "msgMemoryRefresh": {
+    "message": "The managed tab has been open for over $HOURS$ hours; reloaded it to free up memory",
+    "placeholders": { "hours": { "content": "$1" } }
   }
 }

@@ -68,6 +68,17 @@
     return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
   }
 
+  // v1.2.0 省資源：只在「工具的管理分頁」上監看（旗標由 content-keep-active-gate.js 寫入）。
+  // 以前使用者自己開的每個 Twitch 分頁也都會被強制續播、每 5 秒掃描一次，分頁一多就很吃資源，
+  // 而且使用者在別的分頁按暫停也會被硬播回去。
+  function isManagedTab() {
+    try {
+      return sessionStorage.getItem("__atsKeepPlaying") === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
   const clickedButtons = new WeakSet();
 
   function findReloadButtons() {
@@ -76,10 +87,13 @@
       // 門檻/錯誤覆蓋層的按鈕交給 tryClickGateButtons() 處理，這裡跳過，避免同一顆「重試」
       // 在同一瞬間被點兩次、還白白吃掉一次重整額度。
       if (GATE_BUTTON_SELECTORS.some((sel) => el.matches(sel))) return false;
-      if (!isVisible(el)) return false;
-      const text = (el.innerText || el.textContent || "").trim();
+      // 先用 textContent（不會觸發版面重算）過濾，只對文字符合的極少數按鈕檢查是否可見
+      const raw = el.textContent || "";
+      if (raw.length > 120) return false;
+      const text = raw.trim();
       if (!text) return false;
-      return reloadButtonTexts.some((t) => text === t || text.includes(t));
+      if (!reloadButtonTexts.some((t) => text === t || text.includes(t))) return false;
+      return isVisible(el);
     });
   }
 
@@ -211,6 +225,8 @@
       '.video-player, [data-a-target="video-player"], .persistent-player, [data-a-target="player-overlay-content-gate"]'
     );
     for (const c of containers) {
+      // 先用 textContent 粗篩（不排版），真的疑似有錯誤訊息時才用 innerText 確認是畫面上看得到的文字
+      if (!ERROR_CODE_PATTERN.test(c.textContent || "")) continue;
       const m = (c.innerText || "").match(ERROR_CODE_PATTERN);
       if (m) return "#" + m[2];
     }
@@ -385,6 +401,7 @@
   }
 
   setInterval(() => {
+    if (!isManagedTab()) return;
     tryClickGateButtons();
     tryClickReloadButtons();
     checkVideoStall();

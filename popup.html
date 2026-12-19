@@ -137,6 +137,14 @@
         <span class="label"><span data-i18n="reloadButtonTextsLabel">重試/重新載入按鈕文字</span><br /><small data-i18n="commaSeparatedHint">逗號分隔，符合任一即可</small></span>
         <input type="text" id="reloadButtonTexts" placeholder="Reload Player,Try Again,重試" />
       </label>
+      <label class="row">
+        <span class="label"><span data-i18n="lowQualityModeLabel">省資源：強制最低畫質（160p）</span><br /><small data-i18n="lowQualityModeHint">只影響工具的管理分頁；掉寶與頻道點數不受畫質影響</small></span>
+        <input type="checkbox" id="lowQualityMode" />
+      </label>
+      <label class="row">
+        <span class="label"><span data-i18n="memoryRefreshHoursLabel">省資源：定時重新整理（小時）</span><br /><small data-i18n="memoryRefreshHoursHint">管理分頁連續開超過這麼久就重新整理一次，釋放累積的記憶體；0 = 關閉</small></span>
+        <input type="number" id="memoryRefreshHours" min="0" step="1" />
+      </label>
       <button id="saveWatchdogBtn" data-i18n="saveWatchdogBtn">儲存播放器設定</button>
     </details>
 

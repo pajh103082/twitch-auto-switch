@@ -30,6 +30,7 @@ There's also a **☕ Support** button at the top of the extension popup.
 - 🎁 **Auto-claims Drops and channel points.** Rewards are claimed as soon as they're available. It keeps a claim history and a running total of channel points earned.
 - 🔄 **Player watchdog.** It resumes paused video and clicks through "error #1000" and mature-content warnings. If the player freezes, it reloads the page. If a channel keeps failing, it skips that channel for a while and watches another one.
 - 🌙 **Stable in the background.** Twitch keeps playing when the window is covered or minimized, or the screen is locked. The extension never steals focus or makes your taskbar flash.
+- 🪶 **Light on resources for long sessions.** The managed tab plays at the lowest quality (160p) by default, which doesn't affect Drops or channel points, and reloads every few hours to free memory that Twitch builds up. Other Twitch tabs you open yourself behave normally.
 - 🔔 **Desktop notifications (optional).** You get notified when it switches channels, claims a reward or hits an error.
 - 🌐 **English / 繁體中文, switch anytime.** Use the **Language** menu at the top of the popup: Auto (browser language), 繁體中文 or English. The change applies instantly, including notifications and the activity log.
 - 🔠 **Adjustable text size.** Choose from 5 text sizes for easier reading.
@@ -81,6 +82,8 @@ After a fresh install the extension is **stopped**, so it won't do anything unti
 | Claim Channel Points Bonus | On | Automatically claim channel-point bonus chests in chat. |
 | Enable auto-reload | On | Automatically fix a frozen or broken player. |
 | Stall Detection (seconds) | 45 | How long the video must be frozen before it counts as stuck. |
+| Save resources: force lowest quality (160p) | On | Plays the managed tab at 160p to save CPU and GPU. Drops and channel points don't depend on video quality. Your other Twitch tabs keep their own quality. |
+| Save resources: periodic refresh (hours) | 6 | Reloads the managed tab after it has been open this long, to free the memory Twitch builds up. It waits if you are watching that tab. 0 = off. |
 | Desktop notifications | On | Notify on channel switches, claimed rewards and errors. Takes effect instantly. |
 | Language / 語言 | Auto | Auto (browser language), 繁體中文 or English. Takes effect instantly. |
 | Text Size | Medium | Popup text size. Takes effect instantly. |
@@ -104,6 +107,9 @@ Click the reload button on the extension in `chrome://extensions`, then click **
 
 **Does it keep running when my screen is locked?**
 The extension makes Twitch believe the tab is always in the foreground, so the stream doesn't pause itself. But if your operating system freezes the whole browser while locked, that's outside the extension's control.
+
+**My computer gets hot or slow after the browser has been open for a long time.**
+Update to v1.2.0 or later, which fixed several causes of rising CPU and memory use. Keep **Save resources** turned on, and run the extension in only one browser at a time: each browser running it plays its own stream.
 
 **Too many notifications?**
 Uncheck the option under **Desktop Notifications**; it takes effect instantly. Routine player fixes never show notifications; they only go to the activity log.
