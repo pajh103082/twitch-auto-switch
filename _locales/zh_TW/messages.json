@@ -229,11 +229,15 @@
     "placeholders": { "error": { "content": "$1" } }
   },
   "lowQualityModeLabel": { "message": "省資源：強制最低畫質（160p）" },
-  "lowQualityModeHint": { "message": "只影響工具的管理分頁；掉寶與頻道點數不受畫質影響" },
+  "lowQualityModeHint": { "message": "只影響工具的管理分頁；掉寶與頻道點數不受畫質影響。你自己調高畫質會保留到切換頻道為止" },
   "memoryRefreshHoursLabel": { "message": "省資源：定時重新整理（小時）" },
   "memoryRefreshHoursHint": { "message": "管理分頁連續開超過這麼久就重新整理一次，釋放累積的記憶體；0 = 關閉" },
   "msgMemoryRefresh": {
     "message": "管理分頁已連續開啟超過 $HOURS$ 小時，重新整理一次以釋放記憶體",
     "placeholders": { "hours": { "content": "$1" } }
+  },
+  "watchdogManualQualityKept": {
+    "message": "偵測到你手動調整了畫質，頻道 $CHANNEL$ 重新載入時會保留你的選擇（切換頻道後才恢復省資源畫質）",
+    "placeholders": { "channel": { "content": "$1" } }
   }
 }

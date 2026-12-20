@@ -229,11 +229,15 @@
     "placeholders": { "error": { "content": "$1" } }
   },
   "lowQualityModeLabel": { "message": "Save resources: force lowest quality (160p)" },
-  "lowQualityModeHint": { "message": "Only affects the tool's managed tab; drops and Channel Points do not depend on video quality" },
+  "lowQualityModeHint": { "message": "Only affects the tool's managed tab; drops and Channel Points do not depend on video quality. If you raise the quality yourself, it's kept until the channel changes" },
   "memoryRefreshHoursLabel": { "message": "Save resources: periodic refresh (hours)" },
   "memoryRefreshHoursHint": { "message": "Reload the managed tab after it has been open this long to free up accumulated memory; 0 = off" },
   "msgMemoryRefresh": {
     "message": "The managed tab has been open for over $HOURS$ hours; reloaded it to free up memory",
     "placeholders": { "hours": { "content": "$1" } }
+  },
+  "watchdogManualQualityKept": {
+    "message": "You changed the video quality manually; it will be kept when $CHANNEL$ reloads (low quality resumes after switching channels)",
+    "placeholders": { "channel": { "content": "$1" } }
   }
 }

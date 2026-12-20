@@ -284,6 +284,39 @@
     });
   }
 
+  // v1.2.1：偵測使用者在管理分頁手動調高畫質。content-gate-prefs.js 這次載入有強制 160p
+  // （sessionStorage __atsForcedLow = "1"），但影片實際高度明顯大於 160p 一段時間，就代表使用者
+  // 自己從播放器選了更高的畫質。記下目前頻道，之後同頻道重新載入就不再強制 160p（換頻道才恢復）。
+  // 頁面剛載入的前 30 秒不判斷，避免播放器初始化期間的短暫狀態造成誤判。
+  const QUALITY_CHECK_AFTER_MS = 30 * 1000;
+  let highQualityHits = 0;
+
+  function checkManualQuality(video) {
+    let forced = false;
+    try {
+      forced = sessionStorage.getItem("__atsForcedLow") === "1";
+    } catch (e) {
+      return;
+    }
+    if (!forced || !video || video.readyState < 2 || !video.videoHeight) return;
+    if (performance.now() < QUALITY_CHECK_AFTER_MS) return;
+    if (video.videoHeight > 240) {
+      highQualityHits += 1;
+      if (highQualityHits >= 2) {
+        const ch = currentChannelLogin();
+        try {
+          sessionStorage.removeItem("__atsForcedLow");
+          if (ch) sessionStorage.setItem("__atsUserQualityChannel", ch);
+        } catch (e) {
+          // 忽略
+        }
+        notify(t("watchdogManualQualityKept", [ch || "-"]));
+      }
+    } else {
+      highQualityHits = 0;
+    }
+  }
+
   let lastFrameCount = null;
   let lastCurrentTime = null;
   let lastProgressAt = Date.now();
@@ -405,5 +438,6 @@
     tryClickGateButtons();
     tryClickReloadButtons();
     checkVideoStall();
+    checkManualQuality(document.querySelector("video"));
   }, CHECK_INTERVAL_MS);
 })();

@@ -27,6 +27,10 @@
 // Twitch 播放器初始化時會讀 localStorage 的 "video-quality"。因為 localStorage 是整個 twitch.tv
 // 共用的，這裡設好之後等播放器起來（約 20 秒）就把使用者原本的畫質設定還回去，
 // 避免影響使用者自己在其他分頁看台時的畫質。
+//
+// v1.2.1：使用者在管理分頁自己把畫質調高時（content-player-watchdog.js 偵測到後會在
+// sessionStorage 記下當時的頻道），之後「同一個頻道」重新載入就不再強制 160p，
+// 等工具切到別的頻道才恢復最低畫質。
 (function () {
   const QUALITY_KEY = "video-quality";
   const LOW_QUALITY = JSON.stringify({ default: "160p30" });
@@ -41,6 +45,20 @@
   }
   if (!managed) return;
 
+  const USER_QUALITY_KEY = "__atsUserQualityChannel";
+  const FORCED_KEY = "__atsForcedLow";
+  const channel = ((location.pathname.split("/")[1] || "") + "").toLowerCase();
+  try {
+    sessionStorage.removeItem(FORCED_KEY);
+    const keptFor = sessionStorage.getItem(USER_QUALITY_KEY);
+    if (keptFor) {
+      if (keptFor === channel) return; // 同一個頻道：沿用使用者自己選的畫質
+      sessionStorage.removeItem(USER_QUALITY_KEY); // 換頻道了：恢復省資源模式
+    }
+  } catch (e) {
+    return;
+  }
+
   chrome.storage.local.get("settings", (data) => {
     const settings = (data && data.settings) || {};
     if (settings.lowQualityMode === false) return;
@@ -50,6 +68,7 @@
         sessionStorage.setItem(ORIG_KEY, current === null ? "" : current);
       }
       localStorage.setItem(QUALITY_KEY, LOW_QUALITY);
+      sessionStorage.setItem(FORCED_KEY, "1");
       setTimeout(() => {
         try {
           // 期間使用者若在別的分頁自己改了畫質，就不要蓋掉

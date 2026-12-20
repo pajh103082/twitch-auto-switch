@@ -72,7 +72,7 @@ After a fresh install the extension is **stopped**, so it won't do anything unti
 | Category Slug | `mir-korabley` | The game category to search for Drops streams while your streamer is offline. Change it to your own. |
 | Drops Tag Text | Drops Enabled, … | Comma-separated. A stream card showing any of these is treated as "Drops enabled". Add your own if your Twitch UI language uses different text. |
 | Check Interval (seconds) | 60 | How often to check whether your streamer is live. Chrome limits this to about 1 minute minimum. |
-| Drops Re-check Interval (minutes) | 10 | While watching a fallback channel, how often to re-check that Drops are still enabled. |
+| Drops Re-check Interval (minutes) | 10 | While watching a fallback channel, how often to re-check that Drops are still enabled. The check runs in a temporary muted background tab, so the stream you are watching is never interrupted. |
 | Focus tab when switching | Off | Whether to bring the tab to the front when switching. Keep it off for background idling. |
 | Adopt existing Twitch tab | On | Reuse a Twitch tab you already have open instead of opening a new one. |
 | Idle Behavior | Do nothing | What to do when no stream qualifies: stay as is, or go back to the Twitch home page. |
@@ -82,7 +82,7 @@ After a fresh install the extension is **stopped**, so it won't do anything unti
 | Claim Channel Points Bonus | On | Automatically claim channel-point bonus chests in chat. |
 | Enable auto-reload | On | Automatically fix a frozen or broken player. |
 | Stall Detection (seconds) | 45 | How long the video must be frozen before it counts as stuck. |
-| Save resources: force lowest quality (160p) | On | Plays the managed tab at 160p to save CPU and GPU. Drops and channel points don't depend on video quality. Your other Twitch tabs keep their own quality. |
+| Save resources: force lowest quality (160p) | On | Plays the managed tab at 160p to save CPU and GPU. Drops and channel points don't depend on video quality. Your other Twitch tabs keep their own quality. If you raise the quality yourself in the managed tab, it's kept until the extension switches to another channel. |
 | Save resources: periodic refresh (hours) | 6 | Reloads the managed tab after it has been open this long, to free the memory Twitch builds up. It waits if you are watching that tab. 0 = off. |
 | Desktop notifications | On | Notify on channel switches, claimed rewards and errors. Takes effect instantly. |
 | Language / 語言 | Auto | Auto (browser language), 繁體中文 or English. Takes effect instantly. |

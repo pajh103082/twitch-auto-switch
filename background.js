@@ -138,6 +138,9 @@ async function notify(title, message) {
 
 let isChecking = false;
 const pendingDirectoryScans = new Map(); // requestId -> {resolve, timeoutHandle}
+// v1.2.1：「掉寶條件重新確認」用的暫時背景分頁。這些分頁也要讓 content-keep-active-gate.js
+// 回報成「受管理」，分類頁的虛擬化卡片清單才會在背景照常渲染、掃描得到。
+const scanTabIds = new Set();
 
 function getSettings() {
   return new Promise((resolve) => {
@@ -392,52 +395,85 @@ function waitForTabComplete(tabId, timeoutMs = 15000) {
 // ---- 掃描分類 directory 頁面找出有掉寶標籤的頻道 ----
 // 分類 slug 打錯／不存在時，Twitch 會把頁面導到別的網址或顯示找不到頁面，
 // 這裡會偵測出來並丟出 code === "CATEGORY_NOT_FOUND" 的錯誤。
-async function scanCategoryForDropsChannels(settings) {
-  const tab = await getManagedTab();
+//
+// v1.2.1：options.separateTab = true 時，改開一個不搶焦點、靜音的背景分頁去掃描，掃完就關掉，
+// 正在看直播的管理分頁完全不動。以前「掉寶條件重新確認」（預設每 10 分鐘）會把管理分頁本身
+// 導去分類頁，確認完也沒有導回原頻道，下一輪檢查才隨機挑一台——等於每 10 分鐘被切走 1～2 分鐘，
+// 觀看時數中斷、還可能被換到別台。只有「本來就要找新頻道」時才直接用管理分頁掃描。
+async function scanCategoryForDropsChannels(settings, options = {}) {
   const directoryUrl = `https://www.twitch.tv/directory/category/${encodeURIComponent(settings.categorySlug)}`;
-  await chrome.tabs.update(tab.id, { url: directoryUrl, active: !!settings.focusTab });
-  await waitForTabComplete(tab.id);
-
-  let finalUrl = "";
-  try {
-    const finalTab = await chrome.tabs.get(tab.id);
-    finalUrl = finalTab && finalTab.url ? finalTab.url : "";
-  } catch (e) {
-    finalUrl = "";
+  let tab;
+  let isTempTab = false;
+  if (options.separateTab) {
+    const managed = await getManagedTab();
+    // 先開空白頁、登記成掃描分頁，再導到分類頁，確保 content script 一問就知道自己是受管理的分頁
+    tab = await chrome.tabs.create({ url: "about:blank", active: false, windowId: managed.windowId });
+    isTempTab = true;
+    scanTabIds.add(tab.id);
+    try {
+      await chrome.tabs.update(tab.id, { muted: true, autoDiscardable: false });
+    } catch (e) {
+      // 忽略
+    }
+    await chrome.tabs.update(tab.id, { url: directoryUrl });
+  } else {
+    tab = await getManagedTab();
+    await chrome.tabs.update(tab.id, { url: directoryUrl, active: !!settings.focusTab });
   }
-  const finalPath = finalUrl ? new URL(finalUrl).pathname : "";
-  if (!finalPath.toLowerCase().startsWith("/directory/category/")) {
-    const err = new Error(t("errCategoryNotFound", [settings.categorySlug]));
-    err.code = "CATEGORY_NOT_FOUND";
-    throw err;
-  }
-
-  const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const resultPromise = new Promise((resolve) => {
-    const timeoutHandle = setTimeout(() => {
-      pendingDirectoryScans.delete(requestId);
-      resolve({ channels: [], notFound: false });
-    }, DIRECTORY_SCAN_TIMEOUT_MS);
-    pendingDirectoryScans.set(requestId, { resolve, timeoutHandle });
-  });
 
   try {
-    await chrome.tabs.sendMessage(tab.id, {
-      type: "scanDirectory",
-      requestId,
-      dropsTagTexts: settings.dropsTagTexts,
+    await waitForTabComplete(tab.id);
+
+    let finalUrl = "";
+    try {
+      const finalTab = await chrome.tabs.get(tab.id);
+      finalUrl = finalTab && finalTab.url ? finalTab.url : "";
+    } catch (e) {
+      finalUrl = "";
+    }
+    const finalPath = finalUrl ? new URL(finalUrl).pathname : "";
+    if (!finalPath.toLowerCase().startsWith("/directory/category/")) {
+      const err = new Error(t("errCategoryNotFound", [settings.categorySlug]));
+      err.code = "CATEGORY_NOT_FOUND";
+      throw err;
+    }
+
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const resultPromise = new Promise((resolve) => {
+      const timeoutHandle = setTimeout(() => {
+        pendingDirectoryScans.delete(requestId);
+        resolve({ channels: [], notFound: false });
+      }, DIRECTORY_SCAN_TIMEOUT_MS);
+      pendingDirectoryScans.set(requestId, { resolve, timeoutHandle });
     });
-  } catch (e) {
-    // content script 尚未就緒，等待逾時後回傳空結果
-  }
 
-  const result = await resultPromise;
-  if (result.notFound) {
-    const err = new Error(t("errCategoryNotFound", [settings.categorySlug]));
-    err.code = "CATEGORY_NOT_FOUND";
-    throw err;
+    try {
+      await chrome.tabs.sendMessage(tab.id, {
+        type: "scanDirectory",
+        requestId,
+        dropsTagTexts: settings.dropsTagTexts,
+      });
+    } catch (e) {
+      // content script 尚未就緒，等待逾時後回傳空結果
+    }
+
+    const result = await resultPromise;
+    if (result.notFound) {
+      const err = new Error(t("errCategoryNotFound", [settings.categorySlug]));
+      err.code = "CATEGORY_NOT_FOUND";
+      throw err;
+    }
+    return result.channels;
+  } finally {
+    if (isTempTab) {
+      scanTabIds.delete(tab.id);
+      try {
+        await chrome.tabs.remove(tab.id);
+      } catch (e) {
+        // 分頁可能已被使用者關掉，忽略即可
+      }
+    }
   }
-  return result.channels;
 }
 
 // ---- 定期補漏：領取掉寶獎勵 ----
@@ -548,8 +584,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const settings = await getSettings();
       const tabId = sender && sender.tab ? sender.tab.id : null;
-      const managed = !!settings.enabled && tabId !== null && tabId === settings.managedTabId;
-      if (managed && typeof msg.pageLoadedAt === "number") {
+      const isManagedTab = tabId !== null && tabId === settings.managedTabId;
+      const managed = !!settings.enabled && tabId !== null && (isManagedTab || scanTabIds.has(tabId));
+      if (managed && isManagedTab && typeof msg.pageLoadedAt === "number") {
         await rememberManagedPageLoad(tabId, msg.pageLoadedAt);
       }
       sendResponse({ managed });
@@ -783,7 +820,8 @@ async function runCheck() {
         }
 
         try {
-          channels = await scanCategoryForDropsChannels(settings);
+          // 在另一個背景分頁確認，不動正在看的管理分頁（v1.2.1）
+          channels = await scanCategoryForDropsChannels(settings, { separateTab: true });
         } catch (e) {
           // 重新確認失敗（例如暫時的網路問題）就保守處理，先不打斷目前的直播，下次再試
           await updateState({ status: "fallback-live", currentChannel: nowChannel, lastError: null });
@@ -797,6 +835,7 @@ async function runCheck() {
             fallbackVerifiedAt: Date.now(),
             lastError: null,
           });
+          await maybeRefreshForMemory(tab, settings);
           return;
         }
         // 掉寶條件不再符合了（channels 已經是這次掃描的結果，下面會直接拿來挑新頻道）
